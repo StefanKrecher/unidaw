@@ -1,0 +1,61 @@
+name: UniDAW Docker CI
+
+on:
+  push:
+    branches: [main, docker-support]
+    paths:
+      - Dockerfile
+      - compose.yaml
+      - .dockerignore
+      - docker/**
+      - .github/workflows/docker-ci.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: unidaw-docker-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate configuration and test helpers
+        run: |
+          bash -n docker/entrypoint.sh
+          python3 -m unittest discover -s docker -p 'test_*.py' -v
+          docker compose config --quiet
+      - name: Build and start the official AppImage in Docker
+        run: docker compose up --build -d --wait --wait-timeout 120
+      - name: Validate localhost-only port publishing
+        run: |
+          docker compose port unidaw 17400 | grep -Fx '127.0.0.1:7400'
+      - name: Web UI, auth, MCP, stems, mix, master and WAV smoke test
+        run: python3 docker/smoke_test.py
+      - name: Recreate the container and verify persistent storage
+        run: |
+          docker compose up -d --force-recreate --wait --wait-timeout 120
+          python3 docker/smoke_test.py --verify
+      - name: Container diagnostics
+        if: always()
+        run: |
+          mkdir -p docker-test-results
+          docker compose ps -a > docker-test-results/compose-ps.txt || true
+          docker compose logs --no-color > docker-test-results/compose.log 2>&1 || true
+      - name: Upload synthetic test results and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unidaw-docker-smoke-results
+          path: docker-test-results/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Cleanup CI resources
+        if: always()
+        run: docker compose down --volumes --remove-orphans
