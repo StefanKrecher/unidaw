@@ -1,0 +1,5 @@
+# Only the container entrypoint is copied from the repository.
+**
+!Dockerfile
+!docker/
+!docker/entrypoint.sh

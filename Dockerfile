@@ -1,0 +1,40 @@
+# Uses the official release, without changes to the UniDAW audio engine or UI.
+FROM ubuntu:22.04
+
+ARG TARGETARCH=amd64
+RUN test "$TARGETARCH" = amd64 \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl python3 libasound2 socat \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /opt/unidaw
+# Pinned to the actual v0.1.0 release asset and its GitHub-reported SHA-256.
+RUN curl --fail --location --silent --show-error --retry 3 --max-time 300 \
+    https://github.com/unihad/unidaw/releases/download/v0.1.0/unidaw-0.1.0-x86_64.AppImage \
+    -o unidaw.AppImage \
+    && echo '3c03392f07ad0a8fb3da02f6aee82742189f77a0b44a8f1460b37918b94c0d20  unidaw.AppImage' | sha256sum -c - \
+    && chmod 0755 unidaw.AppImage \
+    && ./unidaw.AppImage --appimage-extract >/dev/null \
+    && rm unidaw.AppImage \
+    && test -f squashfs-root/usr/share/unidaw/ui/flow.html
+
+# Match the MCP bridge to the binary release, not to the evolving main branch.
+# Verify the Git blob identity reported by the upstream repository.
+RUN curl --fail --location --silent --show-error --retry 3 --max-time 60 \
+    https://raw.githubusercontent.com/unihad/unidaw/5cada1f8454f85e9ccd4c77de490939caa19f83e/mcp/unidaw_mcp.py \
+    -o /opt/unidaw/unidaw_mcp.py \
+    && python3 -c 'import hashlib,pathlib; b=pathlib.Path("/opt/unidaw/unidaw_mcp.py").read_bytes(); assert hashlib.sha1(b"blob "+str(len(b)).encode()+b"\0"+b).hexdigest()=="09053381c7abccb6ccd59bd9594518faa053a599", "MCP source blob mismatch"'
+
+RUN useradd --create-home --uid 10001 --user-group unidaw \
+    && install -d -o unidaw -g unidaw /home/unidaw/projects \
+       /home/unidaw/.config/unidaw /home/unidaw/.local/share/unidaw
+COPY docker/entrypoint.sh /usr/local/bin/unidaw-entrypoint
+# Also tolerate CRLF checkouts on Windows.
+RUN sed -i 's/\r$//' /usr/local/bin/unidaw-entrypoint \
+    && chmod 0755 /usr/local/bin/unidaw-entrypoint
+
+ENV HOME=/home/unidaw
+USER unidaw
+WORKDIR /home/unidaw
+EXPOSE 17400
+ENTRYPOINT ["/usr/local/bin/unidaw-entrypoint"]

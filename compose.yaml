@@ -1,0 +1,29 @@
+services:
+  unidaw:
+    build:
+      context: .
+    image: unidaw-docker:0.1.0
+    platform: linux/amd64
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 30s
+    ports:
+      - "127.0.0.1:7400:17400"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - projects:/home/unidaw/projects
+      - config:/home/unidaw/.config/unidaw
+      - data:/home/unidaw/.local/share/unidaw
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--show-error", "--max-time", "4", "-H", "Host: localhost:7400", "http://127.0.0.1:17400/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+volumes:
+  projects:
+  config:
+  data:
