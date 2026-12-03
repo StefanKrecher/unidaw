@@ -29,6 +29,7 @@ RUN useradd --create-home --uid 10001 --user-group unidaw \
     && install -d -o unidaw -g unidaw /home/unidaw/projects \
        /home/unidaw/.config/unidaw /home/unidaw/.local/share/unidaw
 COPY docker/entrypoint.sh /usr/local/bin/unidaw-entrypoint
+COPY docker/remote_mcp.py /opt/unidaw/remote_mcp.py
 # Also tolerate CRLF checkouts on Windows.
 RUN sed -i 's/\r$//' /usr/local/bin/unidaw-entrypoint \
     && chmod 0755 /usr/local/bin/unidaw-entrypoint
@@ -36,5 +37,5 @@ RUN sed -i 's/\r$//' /usr/local/bin/unidaw-entrypoint \
 ENV HOME=/home/unidaw
 USER unidaw
 WORKDIR /home/unidaw
-EXPOSE 17400
+EXPOSE 17400 7401
 ENTRYPOINT ["/usr/local/bin/unidaw-entrypoint"]

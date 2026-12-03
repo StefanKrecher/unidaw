@@ -9,6 +9,11 @@ services:
     stop_grace_period: 30s
     ports:
       - "127.0.0.1:7400:17400"
+      - "127.0.0.1:${UNIDAW_MCP_PORT:-7401}:7401"
+    environment:
+      UNIDAW_MCP_PORT: "${UNIDAW_MCP_PORT:-7401}"
+      UNIDAW_MCP_ALLOWED_HOSTS: "${UNIDAW_MCP_ALLOWED_HOSTS:-}"
+      UNIDAW_MCP_ALLOWED_ORIGINS: "${UNIDAW_MCP_ALLOWED_ORIGINS:-}"
     cap_drop:
       - ALL
     security_opt:
@@ -18,9 +23,9 @@ services:
       - config:/home/unidaw/.config/unidaw
       - data:/home/unidaw/.local/share/unidaw
     healthcheck:
-      test: ["CMD", "curl", "--fail", "--silent", "--show-error", "--max-time", "4", "-H", "Host: localhost:7400", "http://127.0.0.1:17400/health"]
+      test: ["CMD-SHELL", "curl -fsS --max-time 3 -H 'Host: localhost:7400' http://127.0.0.1:17400/health && curl -fsS --max-time 3 http://127.0.0.1:7401/health"]
       interval: 10s
-      timeout: 5s
+      timeout: 8s
       retries: 6
       start_period: 20s
 volumes:

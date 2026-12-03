@@ -36,12 +36,16 @@ jobs:
       - name: Validate localhost-only port publishing
         run: |
           docker compose port unidaw 17400 | grep -Fx '127.0.0.1:7400'
+          docker compose port unidaw 7401 | grep -Fx '127.0.0.1:7401'
       - name: Web UI, auth, MCP, stems, mix, master and WAV smoke test
         run: python3 docker/smoke_test.py
+      - name: Remote MCP Streamable HTTP smoke test
+        run: python3 docker/remote_mcp_smoke.py
       - name: Recreate the container and verify persistent storage
         run: |
           docker compose up -d --force-recreate --wait --wait-timeout 120
           python3 docker/smoke_test.py --verify
+          python3 docker/remote_mcp_smoke.py --verify
       - name: Container diagnostics
         if: always()
         run: |

@@ -1,5 +1,6 @@
-# Only the container entrypoint is copied from the repository.
+# Only runtime deployment files are copied from the repository.
 **
 !Dockerfile
 !docker/
 !docker/entrypoint.sh
+!docker/remote_mcp.py

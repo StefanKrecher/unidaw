@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-# This process supervises both children. An unexpected exit of either child
+# This process supervises all three children. An unexpected exit of any child
 # stops the container rather than leaving a half-working HTTP endpoint.
 daemon_pid=''
 relay_pid=''
+mcp_pid=''
 cleanup() {
     local pid
-    for pid in "$relay_pid" "$daemon_pid"; do
+    for pid in "$mcp_pid" "$relay_pid" "$daemon_pid"; do
         if [[ -n "$pid" ]]; then kill -TERM "$pid" 2>/dev/null || true; fi
     done
-    for pid in "$relay_pid" "$daemon_pid"; do
+    for pid in "$mcp_pid" "$relay_pid" "$daemon_pid"; do
         if [[ -n "$pid" ]]; then wait "$pid" 2>/dev/null || true; fi
     done
 }
@@ -26,12 +27,14 @@ trap 'exit 130' INT
 daemon_pid=$!
 socat TCP-LISTEN:17400,bind=0.0.0.0,reuseaddr,fork TCP:127.0.0.1:7400 &
 relay_pid=$!
+python3 /opt/unidaw/remote_mcp.py &
+mcp_pid=$!
 
 # Preserve nonzero exit status; even an unsolicited clean exit is unexpected.
 set +e
-wait -n "$daemon_pid" "$relay_pid"
+wait -n "$daemon_pid" "$relay_pid" "$mcp_pid"
 status=$?
 set -e
-printf 'UniDAW daemon or TCP relay exited (status %s)\n' "$status" >&2
+printf 'UniDAW daemon, TCP relay or HTTP MCP service exited (status %s)\n' "$status" >&2
 if [[ "$status" -eq 0 ]]; then exit 1; fi
 exit "$status"

@@ -1,0 +1,17 @@
+# Optional host-side Caddy configuration. Replace the domain; require DNS
+# and a valid TLS certificate. NEVER proxy the trusted-local UniDAW UI.
+# Start Compose with UNIDAW_MCP_ALLOWED_HOSTS=mcp.example.com and, if a client
+# actually sends Origin, explicitly allow its trusted origin as well.
+mcp.example.com {
+    @mcp path /mcp
+    handle @mcp {
+        reverse_proxy 127.0.0.1:7401 {
+            transport http {
+                response_header_timeout 620s
+            }
+        }
+    }
+    handle {
+        respond 404
+    }
+}

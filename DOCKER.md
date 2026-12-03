@@ -2,7 +2,8 @@
 
 This addition packages the **unmodified upstream UniDAW v0.1.0 release**
 (AGPL-3.0-only) for a single trusted user. Its integrated browser UI and HTTP API
-run in one Linux/amd64 container. The matching MCP stdio bridge is included.
+run in one Linux/amd64 container. The matching MCP stdio bridge is included,
+and an authenticated MCP Streamable HTTP endpoint starts automatically.
 This is not an upstream-supported deployment. See upstream `CONTRIBUTING.md`.
 
 ## Status and scope
@@ -20,8 +21,9 @@ It does not publish an image, deploy a server, or call any external LLM.
 - Linux/amd64 container support. On Windows, use Docker Desktop with WSL2 and
   Linux containers. Native ARM builds are not supported; emulation is untested.
 - Internet access for the image build and any optional model downloads.
-- Port 7400 free on the host. Do not change only the published host port:
-  UniDAW explicitly checks `Host` and `Origin` against port 7400.
+- Ports 7400 (UI) and 7401 (MCP) free on the host. The MCP port can be changed
+  via `UNIDAW_MCP_PORT`. Do not change only the UI port: UniDAW explicitly
+  checks `Host` and `Origin` against port 7400.
 
 ## Start
 
@@ -99,7 +101,89 @@ Run the client after `docker compose up`. It reads the session token in the
 container; do not copy this token into public configuration. You can list the
 MCP tools from your client and ask it to import or process your own stems.
 Cloud MCP services cannot directly use a local stdio process without a separate
-secure integration. No remote MCP HTTP transport is provided here.
+secure integration. The independent HTTP transport below is now also available.
+
+## MCP Streamable HTTP (automatically started)
+
+The container also runs a stateless JSON-response Streamable HTTP adapter at
+`http://127.0.0.1:7401/mcp`. It negotiates MCP revisions 2025-03-26,
+2025-06-18 and 2025-11-25 and reuses the original tool definitions and DAW
+commands. No SSE GET stream, session IDs, or legacy HTTP+SSE are offered.
+The original stdio transport remains unchanged. Both control the same DAW.
+
+Every `/mcp` request needs a separate randomly generated 256-bit bearer token
+stored in the persistent config volume (mode 0600). It is not the DAW's
+session token, is never printed by the server, and survives container
+recreation. Obtain it in a trusted local terminal (do not share the output):
+
+```sh
+docker compose exec -T unidaw cat /home/unidaw/.config/unidaw/mcp-http-token
+```
+
+Configure an HTTP-capable MCP client with the URL and the header
+`Authorization: Bearer YOUR_TOKEN`. Example for a client supporting a
+`type: http` configuration:
+
+```json
+{
+  "mcpServers": {
+    "unidaw": {
+      "type": "http",
+      "url": "http://127.0.0.1:7401/mcp",
+      "headers": {"Authorization": "Bearer YOUR_TOKEN"}
+    }
+  }
+}
+```
+
+Prefer your client's secret store or environment-variable expansion to storing
+the token in plaintext. Do not commit credentials. To rotate the token, stop
+the container, remove only the token file from the persisted config volume,
+then start again:
+
+```sh
+docker compose stop unidaw
+docker compose run --rm --no-deps --entrypoint rm unidaw /home/unidaw/.config/unidaw/mcp-http-token
+docker compose up -d --wait
+```
+
+The endpoint checks the bearer token, explicit Host/Origin allowlists,
+protocol version, content type and body size. It does not expose a browser
+CORS API. One HTTP tool call can run at a time; the UI and stdio client share
+the same project and can still interfere, so coordinate editing. Calls may
+take up to the upstream timeout (600 s); a lost connection is not a guarantee
+that a command stopped. Inspect state before retrying mutating commands.
+
+### Optional private remote access and HTTPS
+
+Both ports are localhost-only by default. For private access from another
+computer, forward the ports through SSH (or use a trusted VPN plus a private
+proxy):
+
+```sh
+ssh -N -L 7400:127.0.0.1:7400 -L 7401:127.0.0.1:7401 user@server
+```
+
+To change the published MCP port, set `UNIDAW_MCP_PORT=8401` in your local
+Compose `.env` or shell and recreate the container. Internal port stays 7401.
+
+For HTTPS, `docker/mcp.Caddyfile.example` is an optional **host-side** reverse
+proxy example. Install/configure Caddy independently, use your real DNS name,
+allow that exact hostname with `UNIDAW_MCP_ALLOWED_HOSTS=mcp.example.com`,
+and recreate Compose. For clients that send an Origin header, set
+`UNIDAW_MCP_ALLOWED_ORIGINS` to a comma-separated list of explicitly trusted
+origins, never a wildcard. The reverse proxy should preserve Host, Origin and
+Authorization and route only `/mcp`; never proxy the UI port. The template is
+not an activated public deployment. Use TLS and restrict access (firewall/VPN)
+to trusted users. The bearer token gives full DAW access, including filesystem
+operations within the container; this is not a multi-user security boundary.
+
+ChatGPT custom plugins generally need OAuth for authenticated MCP servers;
+this adapter provides a private static bearer token, not an OAuth server or
+authorization discovery. Do not switch authentication off to connect ChatGPT.
+An OAuth resource-server integration or suitable private MCP tunnel is a
+separate integration task. A real ChatGPT/Claude connection has not been
+validated by the HTTP smoke test.
 
 ## Automated tests
 
@@ -107,8 +191,10 @@ secure integration. No remote MCP HTTP transport is provided here.
 python3 -m unittest discover -s docker -p 'test_*.py' -v
 docker compose up --build -d --wait
 python3 docker/smoke_test.py
+python3 docker/remote_mcp_smoke.py
 docker compose up -d --force-recreate --wait
 python3 docker/smoke_test.py --verify
+python3 docker/remote_mcp_smoke.py --verify
 ```
 
 On Windows use `python` instead of `python3` if necessary. The first test checks
@@ -124,7 +210,9 @@ synthetic WAV, its digest, loudness, peak and project metadata.
 runner and executes the same smoke tests, including the preserved HTTP checks,
 MCP initialize/list/call, two synthetic stems, EQ/compressor/limiter,
 WAV rendering/download, and a forced container recreation with checksum
-verification. Artifacts and diagnostics are retained for 7 days. GitHub may
+verification. Additional HTTP MCP checks cover authentication, Host/Origin,
+protocol negotiation, tool listing, real WAV analysis and token persistence.
+Artifacts and diagnostics are retained for 7 days. GitHub may
 require enabling Actions in a new fork. Push to `docker-support` or `main`
 with changed deployment files to trigger CI. Manual `workflow_dispatch` is
 available when the workflow exists on the default branch. The workflow does
@@ -143,6 +231,9 @@ performance under large production projects or a real LLM's behavior.
   non-root user (UID 10001) without added capabilities. Other containers with
   access to the same Docker network can reach the relay; do not attach
   untrusted services. Local processes on the host can reach the UI.
+- The HTTP MCP service is published at host loopback only, with mandatory
+  independent bearer authentication. Its token is stored in the config volume;
+  the trusted local UI and local Docker users have privileged access to it.
 - **Not an internet-facing service.** The upstream UI contains its own session
   token, and the HTTP API assumes a trusted local user. In v0.1.0 `/audio`
   can read files readable by the daemon. Do not mount sensitive host folders,
