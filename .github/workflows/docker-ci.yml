@@ -7,6 +7,9 @@ on:
       - Dockerfile
       - compose.yaml
       - .dockerignore
+      - LICENSE
+      - THIRD_PARTY_LICENSES.md
+      - .devcontainer/**
       - docker/**
       - .github/workflows/docker-ci.yml
   workflow_dispatch:
@@ -21,8 +24,12 @@ concurrency:
 jobs:
   build-and-smoke:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
     env:
+      UNIDAW_PACKAGING_REVISION: ${{ github.sha }}
       # Only the disposable TLS probe in CI uses this extra allowed Host.
       UNIDAW_MCP_ALLOWED_HOSTS: localhost:7443
     steps:
@@ -31,7 +38,8 @@ jobs:
           persist-credentials: false
       - name: Validate configuration and test helpers
         run: |
-          bash -n docker/entrypoint.sh
+          for script in docker/entrypoint.sh .devcontainer/unidaw.sh .devcontainer/test_bootstrap.sh; do bash -n "$script"; done
+          python3 -m json.tool .devcontainer/devcontainer.json >/dev/null
           python3 -m unittest discover -s docker -p 'test_*.py' -v
           docker compose config --quiet
       - name: Build and start the official AppImage in Docker
@@ -81,6 +89,18 @@ jobs:
           test "$ready" = 1
           "$RUNNER_TEMP/unidaw-mcp-sdk/bin/python" docker/sdk_mcp_smoke.py \
             --url https://localhost:7443/mcp --ca "$ca"
+      - name: Verify source notices and exact packaging revision
+        run: |
+          test "$(docker image inspect unidaw-docker:0.1.0 --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')" = "$GITHUB_SHA"
+          docker compose exec -T unidaw test -s /opt/unidaw/source-notices/LICENSE
+          docker compose exec -T unidaw test -s /opt/unidaw/source-notices/THIRD_PARTY_LICENSES.md
+          docker compose exec -T unidaw test -s /opt/unidaw/source-notices/ubuntu-packages.tsv
+          docker compose exec -T unidaw grep -Fx "https://github.com/StefanKrecher/unidaw/tree/$GITHUB_SHA" /opt/unidaw/source-notices/PACKAGING-SOURCE
+          docker compose exec -T unidaw test -s /opt/unidaw/squashfs-root/usr/share/doc/unidaw/SOURCE
+      - name: Test Codespaces bootstrap and workspace persistence on Linux
+        run: |
+          docker compose down
+          bash .devcontainer/test_bootstrap.sh
       - name: Container diagnostics
         if: always()
         run: |
@@ -101,3 +121,41 @@ jobs:
         run: |
           docker rm -fv unidaw-mcp-tls-ci 2>/dev/null || true
           docker compose down --volumes --remove-orphans
+      - name: Publish only the successfully tested image to GHCR
+        if: success() && github.repository == 'StefanKrecher/unidaw' && github.ref == 'refs/heads/docker-support' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -Eeuo pipefail
+          # Push the actual tested image, never rebuild after the checks.
+          image=ghcr.io/stefankrecher/unidaw
+          immutable="$image:sha-$GITHUB_SHA"
+          tested_id="$(docker image inspect unidaw-docker:0.1.0 --format '{{.Id}}')"
+          export DOCKER_CONFIG="$(mktemp -d "$RUNNER_TEMP/ghcr.XXXXXX")"
+          cleanup() {
+            docker logout ghcr.io >/dev/null 2>&1 || true
+            rm -rf -- "$DOCKER_CONFIG"
+          }
+          trap cleanup EXIT
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag "$tested_id" "$immutable"
+          docker push "$immutable"
+          docker image rm "$immutable"
+          docker pull "$immutable"
+          test "$(docker image inspect "$immutable" --format '{{.Id}}')" = "$tested_id"
+          digest="$(docker image inspect "$immutable" --format '{{index .RepoDigests 0}}')"
+          test -n "$digest"
+          for tag in docker-support latest; do
+            docker tag "$tested_id" "$image:$tag"
+            docker push "$image:$tag"
+          done
+          {
+            echo '### Successfully tested container image'
+            echo
+            echo "- Exact commit tag: $immutable"
+            echo "- Registry digest: $digest"
+            echo "- Tested image ID: $tested_id"
+            echo "- Moving tags: $image:docker-support and $image:latest"
+            echo '- Corresponding source: https://github.com/StefanKrecher/unidaw/tree/'"$GITHUB_SHA"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "PASS: GHCR round-trip verified: $digest"

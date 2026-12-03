@@ -1,0 +1,19 @@
+# Storage on the persistent workspace, independent of the inner Docker engine.
+services:
+  unidaw:
+    volumes:
+      - type: bind
+        source: "${UNIDAW_CODESPACE_DATA_DIR:?Run .devcontainer/unidaw.sh}/projects"
+        target: /home/unidaw/projects
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${UNIDAW_CODESPACE_DATA_DIR:?Run .devcontainer/unidaw.sh}/config"
+        target: /home/unidaw/.config/unidaw
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${UNIDAW_CODESPACE_DATA_DIR:?Run .devcontainer/unidaw.sh}/data"
+        target: /home/unidaw/.local/share/unidaw
+        bind:
+          create_host_path: false

@@ -2,6 +2,13 @@
 FROM ubuntu:22.04
 
 ARG TARGETARCH=amd64
+ARG UNIDAW_PACKAGING_REVISION=unknown
+LABEL org.opencontainers.image.title="UniDAW Docker (unofficial)" \
+      org.opencontainers.image.source="https://github.com/StefanKrecher/unidaw" \
+      org.opencontainers.image.revision="$UNIDAW_PACKAGING_REVISION" \
+      org.opencontainers.image.version="0.1.0" \
+      org.opencontainers.image.licenses="AGPL-3.0-only" \
+      org.opencontainers.image.documentation="https://github.com/StefanKrecher/unidaw/blob/$UNIDAW_PACKAGING_REVISION/DOCKER.md"
 RUN test "$TARGETARCH" = amd64 \
     && apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl python3 libasound2 socat \
@@ -30,6 +37,9 @@ RUN useradd --create-home --uid 10001 --user-group unidaw \
        /home/unidaw/.config/unidaw /home/unidaw/.local/share/unidaw
 COPY docker/entrypoint.sh /usr/local/bin/unidaw-entrypoint
 COPY docker/remote_mcp.py /opt/unidaw/remote_mcp.py
+COPY LICENSE THIRD_PARTY_LICENSES.md docker/SOURCE.md /opt/unidaw/source-notices/
+RUN printf '%s\n' "https://github.com/StefanKrecher/unidaw/tree/$UNIDAW_PACKAGING_REVISION" > /opt/unidaw/source-notices/PACKAGING-SOURCE \
+    && dpkg-query -W -f='${binary:Package}\t${Version}\t${source:Package}\t${source:Version}\n' > /opt/unidaw/source-notices/ubuntu-packages.tsv
 # Also tolerate CRLF checkouts on Windows.
 RUN sed -i 's/\r$//' /usr/local/bin/unidaw-entrypoint \
     && chmod 0755 /usr/local/bin/unidaw-entrypoint

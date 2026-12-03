@@ -4,3 +4,6 @@
 !docker/
 !docker/entrypoint.sh
 !docker/remote_mcp.py
+!LICENSE
+!THIRD_PARTY_LICENSES.md
+!docker/SOURCE.md

@@ -26,3 +26,6 @@ dawd/plugin-profiles/*.tmp
 /.env
 /.mcp-token-smoke.sha256
 /docker-test-results/
+
+# Local/cloud music data and credentials.
+/.unidaw-data/

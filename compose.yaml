@@ -2,7 +2,9 @@ services:
   unidaw:
     build:
       context: .
-    image: unidaw-docker:0.1.0
+      args:
+        UNIDAW_PACKAGING_REVISION: "${UNIDAW_PACKAGING_REVISION:-unknown}"
+    image: "${UNIDAW_IMAGE:-unidaw-docker:0.1.0}"
     platform: linux/amd64
     init: true
     restart: unless-stopped

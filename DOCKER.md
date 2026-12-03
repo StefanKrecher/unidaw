@@ -12,7 +12,8 @@ The configuration is designed from the v0.1.0 source and the upstream AppImage
 smoke tests. Do not claim that Docker builds, browser playback, or professional
 mixing have been validated until the corresponding tests actually pass. The
 GitHub Actions workflow runs the actual image build and end-to-end checks.
-It does not publish an image, deploy a server, or call any external LLM.
+It publishes the tested container to GHCR only after all checks pass on the
+owner's docker-support branch. It does not deploy a server or call an LLM.
 
 ## Requirements
 
@@ -51,6 +52,39 @@ rendering. Do not expect real-time transport audio, live recording, hardware
 monitoring, or native plugin windows in this configuration. Browser playback
 of rendered files is distinct from real-time DAW audio. Only the Linux
 plugins shipped with/available to UniDAW can run; Windows VST binaries cannot.
+
+## Pull a tested image from GitHub Container Registry
+
+The CI publishes the **same image it tested**, not a second build, under
+`ghcr.io/stefankrecher/unidaw:sha-<full-git-sha>`, `:docker-support`, and
+`:latest` (the last successful docker-support build). The workflow summary
+records the registry digest and verifies a pull-back of the exact image ID.
+Prefer the commit tag or registry digest for reproducibility. GitHub initially
+creates a private package; its owner can grant Codespaces access or make it
+public in Package settings. Public visibility is irreversible; do not assume
+anonymous access until it is explicitly enabled.
+
+To use a published image instead of building, set `UNIDAW_IMAGE` to its tag
+or digest in your shell or local `.env`, then:
+
+```sh
+docker compose pull
+docker compose up -d --no-build --pull never --wait
+```
+
+If private, authenticate to GHCR with your own read:packages credentials.
+Never save credentials in the repository. Public source and build scripts
+remain independently accessible.
+
+## GitHub Codespaces (cloud trial, no local Docker)
+
+See [CODESPACES.md](CODESPACES.md) for setup and private local port forwarding.
+The devcontainer installs Docker-in-Docker and invokes an idempotent start
+script, preferring the exact checked-out commit's tested GHCR image, falling
+back to a build if unavailable. Project/config/model data is in a persistent
+workspace directory outside Git and survives a devcontainer rebuild; deleting
+the Codespace deletes it. The CI exercises the bootstrap on a Linux runner;
+actual Codespace allocation and the port tunnel require a user session.
 
 ## Storage, updates, shutdown
 
@@ -222,7 +256,8 @@ Artifacts and diagnostics are retained for 7 days. GitHub may
 require enabling Actions in a new fork. Push to `docker-support` or `main`
 with changed deployment files to trigger CI. Manual `workflow_dispatch` is
 available when the workflow exists on the default branch. The workflow does
-not push images or make changes to upstream.
+publish only after all checks pass on the owner's docker-support branch;
+it never makes changes to upstream.
 
 The smoke test checks actual signal and file integrity, not the subjective
 quality of a mix, advanced ML functionality, cross-platform GUI interaction,
@@ -256,7 +291,9 @@ corresponding upstream source is available at
 <https://github.com/unihad/unidaw/tree/v0.1.0>. This unofficial deployment is
 provided under the repository's existing AGPL-3.0-only license. If you later
 redistribute the image, satisfy the applicable source and license obligations;
-this CI only builds and tests it, and does not publish an image.
+see [docker/SOURCE.md](docker/SOURCE.md) for matching source access.
+The image carries original notices, packaging revision and source-package
+inventory. Registry publishing runs only after successful tests.
 
 Upstream does not accept external pull requests. Share a tested public fork
 and its results via an issue, respecting the upstream contribution policy.

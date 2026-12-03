@@ -1,0 +1,30 @@
+{
+  "name": "UniDAW Docker (private Codespace)",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:4.1.3": {
+      "dockerDashComposeVersion": "v2"
+    }
+  },
+  "remoteUser": "vscode",
+  "hostRequirements": {
+    "cpus": 2,
+    "memory": "4gb",
+    "storage": "16gb"
+  },
+  "postStartCommand": "bash .devcontainer/unidaw.sh start",
+  "waitFor": "postStartCommand",
+  "portsAttributes": {
+    "7400": {
+      "label": "UniDAW UI - private local tunnel",
+      "onAutoForward": "ignore"
+    },
+    "7401": {
+      "label": "UniDAW MCP - private local tunnel",
+      "onAutoForward": "ignore"
+    }
+  },
+  "otherPortsAttributes": {
+    "onAutoForward": "ignore"
+  }
+}
