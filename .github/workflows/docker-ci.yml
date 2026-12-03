@@ -22,6 +22,9 @@ jobs:
   build-and-smoke:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    env:
+      # Only the disposable TLS probe in CI uses this extra allowed Host.
+      UNIDAW_MCP_ALLOWED_HOSTS: localhost:7443
     steps:
       - uses: actions/checkout@v4
         with:
@@ -46,12 +49,45 @@ jobs:
           docker compose up -d --force-recreate --wait --wait-timeout 120
           python3 docker/smoke_test.py --verify
           python3 docker/remote_mcp_smoke.py --verify
+      - name: Install pinned official MCP SDK in disposable test environment
+        run: |
+          python3 -m venv "$RUNNER_TEMP/unidaw-mcp-sdk"
+          "$RUNNER_TEMP/unidaw-mcp-sdk/bin/pip" install --disable-pip-version-check --no-input --retries 2 --timeout 20 "mcp==1.26.0"
+      - name: Official MCP SDK client interoperability
+        run: |
+          "$RUNNER_TEMP/unidaw-mcp-sdk/bin/python" docker/sdk_mcp_smoke.py
+      - name: Verify optional Caddy HTTPS reverse proxy with trusted test CA
+        run: |
+          set -euo pipefail
+          # Exercise the documented proxy template with a local test certificate.
+          # No public DNS, certificate authority, external deployment or host CA install.
+          {
+            printf '{\n    auto_https disable_redirects\n    admin off\n    skip_install_trust\n}\n'
+            sed 's/^mcp.example.com {/https:\/\/localhost:7443 {\n    bind 127.0.0.1\n    tls internal/' docker/mcp.Caddyfile.example
+          } > "$RUNNER_TEMP/unidaw-Caddyfile"
+          docker run -d --name unidaw-mcp-tls-ci --network host \
+            --mount "type=bind,src=$RUNNER_TEMP/unidaw-Caddyfile,dst=/etc/caddy/Caddyfile,readonly" \
+            caddy:2.11.9-alpine
+          ca="$RUNNER_TEMP/unidaw-mcp-root.crt"
+          ready=0
+          for i in $(seq 1 45); do
+            if docker cp unidaw-mcp-tls-ci:/data/caddy/pki/authorities/local/root.crt "$ca" 2>/dev/null \
+              && test "$(curl --noproxy '*' --cacert "$ca" --connect-timeout 2 --max-time 4 -s -o /dev/null -w '%{http_code}' https://localhost:7443/mcp)" = 401; then
+              ready=1
+              break
+            fi
+            sleep 1
+          done
+          test "$ready" = 1
+          "$RUNNER_TEMP/unidaw-mcp-sdk/bin/python" docker/sdk_mcp_smoke.py \
+            --url https://localhost:7443/mcp --ca "$ca"
       - name: Container diagnostics
         if: always()
         run: |
           mkdir -p docker-test-results
           docker compose ps -a > docker-test-results/compose-ps.txt || true
           docker compose logs --no-color > docker-test-results/compose.log 2>&1 || true
+          docker logs unidaw-mcp-tls-ci > docker-test-results/mcp-tls-proxy.log 2>&1 || true
       - name: Upload synthetic test results and diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -62,4 +98,6 @@ jobs:
           retention-days: 7
       - name: Cleanup CI resources
         if: always()
-        run: docker compose down --volumes --remove-orphans
+        run: |
+          docker rm -fv unidaw-mcp-tls-ci 2>/dev/null || true
+          docker compose down --volumes --remove-orphans

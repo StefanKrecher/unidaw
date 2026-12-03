@@ -170,7 +170,8 @@ Compose `.env` or shell and recreate the container. Internal port stays 7401.
 For HTTPS, `docker/mcp.Caddyfile.example` is an optional **host-side** reverse
 proxy example. Install/configure Caddy independently, use your real DNS name,
 allow that exact hostname with `UNIDAW_MCP_ALLOWED_HOSTS=mcp.example.com`,
-and recreate Compose. For clients that send an Origin header, set
+and recreate Compose. If using a custom MCP host port, update the upstream
+address in the proxy template. For clients that send an Origin header, set
 `UNIDAW_MCP_ALLOWED_ORIGINS` to a comma-separated list of explicitly trusted
 origins, never a wildcard. The reverse proxy should preserve Host, Origin and
 Authorization and route only `/mcp`; never proxy the UI port. The template is
@@ -212,6 +213,11 @@ MCP initialize/list/call, two synthetic stems, EQ/compressor/limiter,
 WAV rendering/download, and a forced container recreation with checksum
 verification. Additional HTTP MCP checks cover authentication, Host/Origin,
 protocol negotiation, tool listing, real WAV analysis and token persistence.
+The CI also installs the pinned official MCP Python SDK (1.26.0) in an
+isolated test-only environment and exercises actual tool discovery and calls
+over HTTP and a Caddy HTTPS reverse proxy. The TLS probe uses an ephemeral
+local CA and verifies the certificate without installing it into the system
+trust store. It does not configure real public DNS or publicly deploy UniDAW.
 Artifacts and diagnostics are retained for 7 days. GitHub may
 require enabling Actions in a new fork. Push to `docker-support` or `main`
 with changed deployment files to trigger CI. Manual `workflow_dispatch` is

@@ -21,3 +21,8 @@ dawd/plugin-profiles/*.tmp
 
 # Einstellungen einer Test-Instanz (dawd --config config)
 /config/
+
+# Local Docker development settings and synthetic smoke-test outputs.
+/.env
+/.mcp-token-smoke.sha256
+/docker-test-results/
