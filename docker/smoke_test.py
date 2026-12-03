@@ -10,6 +10,7 @@ import hashlib
 import io
 import json
 import math
+import os
 from pathlib import Path
 import struct
 import subprocess
@@ -85,7 +86,7 @@ class Api:
 
 
 def check_web(api):
-    require(inside("id", "-u").strip() == "10001", "unexpected runtime UID")
+    require(inside("id", "-u").strip() == os.environ.get("UNIDAW_EXPECTED_UID", "10001"), "unexpected runtime UID")
     for path in ("/", "/ui"):
         html = request(path, timeout=10)
         require(b"seedPanel" in html and b"dawd-token" in html, "original web UI not served")

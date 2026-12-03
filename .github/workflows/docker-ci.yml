@@ -97,7 +97,7 @@ jobs:
           docker compose exec -T unidaw test -s /opt/unidaw/source-notices/ubuntu-packages.tsv
           docker compose exec -T unidaw grep -Fx "https://github.com/StefanKrecher/unidaw/tree/$GITHUB_SHA" /opt/unidaw/source-notices/PACKAGING-SOURCE
           docker compose exec -T unidaw test -s /opt/unidaw/squashfs-root/usr/share/doc/unidaw/SOURCE
-      - name: Test Codespaces bootstrap and workspace persistence on Linux
+      - name: Test Codespaces UID migration, ownership regression and persistence
         run: |
           docker compose down
           bash .devcontainer/test_bootstrap.sh
@@ -159,3 +159,17 @@ jobs:
             echo '- Corresponding source: https://github.com/StefanKrecher/unidaw/tree/'"$GITHUB_SHA"
           } >> "$GITHUB_STEP_SUMMARY"
           echo "PASS: GHCR round-trip verified: $digest"
+          # Publish the separately tested image with Codespaces' UID/GID 1000.
+          codespace_id="$(docker image inspect unidaw-docker:codespaces-0.1.0 --format '{{.Id}}')"
+          codespace_tag="$image:codespaces-sha-$GITHUB_SHA"
+          test "$(docker image inspect "$codespace_id" --format '{{index .Config.Labels "io.unidaw.runtime.uid"}}:{{index .Config.Labels "io.unidaw.runtime.gid"}}')" = 1000:1000
+          docker tag "$codespace_id" "$codespace_tag"
+          docker push "$codespace_tag"
+          docker image rm "$codespace_tag"
+          docker pull "$codespace_tag"
+          test "$(docker image inspect "$codespace_tag" --format '{{.Id}}')" = "$codespace_id"
+          docker tag "$codespace_id" "$image:codespaces"
+          docker push "$image:codespaces"
+          codespace_digest="$(docker image inspect "$codespace_tag" --format '{{index .RepoDigests 0}}')"
+          echo "- Tested Codespaces image: $codespace_tag ($codespace_digest)" >> "$GITHUB_STEP_SUMMARY"
+          echo "PASS: Codespaces GHCR round-trip verified: $codespace_digest"

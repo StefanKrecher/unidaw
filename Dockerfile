@@ -3,11 +3,15 @@ FROM ubuntu:22.04
 
 ARG TARGETARCH=amd64
 ARG UNIDAW_PACKAGING_REVISION=unknown
+ARG UNIDAW_UID=10001
+ARG UNIDAW_GID=10001
 LABEL org.opencontainers.image.title="UniDAW Docker (unofficial)" \
       org.opencontainers.image.source="https://github.com/StefanKrecher/unidaw" \
       org.opencontainers.image.revision="$UNIDAW_PACKAGING_REVISION" \
       org.opencontainers.image.version="0.1.0" \
       org.opencontainers.image.licenses="AGPL-3.0-only" \
+      io.unidaw.runtime.uid="$UNIDAW_UID" \
+      io.unidaw.runtime.gid="$UNIDAW_GID" \
       org.opencontainers.image.documentation="https://github.com/StefanKrecher/unidaw/blob/$UNIDAW_PACKAGING_REVISION/DOCKER.md"
 RUN test "$TARGETARCH" = amd64 \
     && apt-get update \
@@ -32,7 +36,9 @@ RUN curl --fail --location --silent --show-error --retry 3 --max-time 60 \
     -o /opt/unidaw/unidaw_mcp.py \
     && python3 -c 'import hashlib,pathlib; b=pathlib.Path("/opt/unidaw/unidaw_mcp.py").read_bytes(); assert hashlib.sha1(b"blob "+str(len(b)).encode()+b"\0"+b).hexdigest()=="09053381c7abccb6ccd59bd9594518faa053a599", "MCP source blob mismatch"'
 
-RUN useradd --create-home --uid 10001 --user-group unidaw \
+RUN test "$UNIDAW_UID" -gt 0 && test "$UNIDAW_GID" -gt 0 \
+    && groupadd --gid "$UNIDAW_GID" unidaw \
+    && useradd --create-home --uid "$UNIDAW_UID" --gid "$UNIDAW_GID" unidaw \
     && install -d -o unidaw -g unidaw /home/unidaw/projects \
        /home/unidaw/.config/unidaw /home/unidaw/.local/share/unidaw
 COPY docker/entrypoint.sh /usr/local/bin/unidaw-entrypoint

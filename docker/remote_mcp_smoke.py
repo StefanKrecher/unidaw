@@ -18,6 +18,7 @@ TOKEN_FILE = "/home/unidaw/.config/unidaw/mcp-http-token"
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--verify", action="store_true")
+    p.add_argument("--artifacts", type=Path, default=Path("docker-test-results"))
     args = p.parse_args()
     token = inside("cat", TOKEN_FILE).strip()
     require(len(token) >= 43, "missing or weak HTTP token")
@@ -65,7 +66,7 @@ def main():
     require(command("ping").get("ok") is True, "remote MCP cannot reach DAW")
     result = send(rpc("tools/call", {"name": "unidaw_start"}))["result"]
     require(not result["isError"], "remote MCP readiness tool failed")
-    artifacts = Path("docker-test-results")
+    artifacts = args.artifacts
     manifest = json.loads((artifacts / "manifest.json").read_text())
     tree = command("treeState")
     require(tree.get("projectDir") == manifest["project"], "remote MCP sees wrong project")

@@ -81,7 +81,12 @@ remain independently accessible.
 See [CODESPACES.md](CODESPACES.md) for setup and private local port forwarding.
 The devcontainer installs Docker-in-Docker and invokes an idempotent start
 script, preferring the exact checked-out commit's tested GHCR image, falling
-back to a build if unavailable. Project/config/model data is in a persistent
+back to a build if unavailable. The separately tested Codespaces image
+uses workspace UID/GID 1000 (tag `:codespaces-sha-<full-git-sha>`); other
+non-root workspace IDs get a matching local build. Old Codespaces file
+ownership is repaired on start without widening private token permissions.
+The ordinary Docker image retains UID/GID 10001.
+Project/config/model data is in a persistent
 workspace directory outside Git and survives a devcontainer rebuild; deleting
 the Codespace deletes it. The CI exercises the bootstrap on a Linux runner;
 actual Codespace allocation and the port tunnel require a user session.

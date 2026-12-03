@@ -4,6 +4,8 @@ services:
       context: .
       args:
         UNIDAW_PACKAGING_REVISION: "${UNIDAW_PACKAGING_REVISION:-unknown}"
+        UNIDAW_UID: "10001"
+        UNIDAW_GID: "10001"
     image: "${UNIDAW_IMAGE:-unidaw-docker:0.1.0}"
     platform: linux/amd64
     init: true

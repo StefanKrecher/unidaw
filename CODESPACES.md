@@ -13,7 +13,7 @@ trial. Stop the Codespace when finished.
    The official Docker-in-Docker feature uses a privileged development
    container; trust the repository configuration before accepting it.
 3. The startup hook runs `bash .devcontainer/unidaw.sh start`. It waits for
-   Docker, pulls the exact Git revision's tested GHCR image if accessible,
+   Docker, pulls the exact revision's tested Codespaces-specific GHCR image if accessible,
    otherwise builds it, prepares persistent storage and starts the original
    UI plus both MCP transports. If creation/startup fails, inspect the
    creation logs and retry that command in the Codespace terminal.
@@ -69,6 +69,20 @@ Choose project directories under `/home/unidaw/projects` in the UI.
 Data lives in the persistent workspace sibling `/workspaces/.unidaw-data/`,
 with restricted permissions and separate bind mounts for projects, config
 and data. It is intentionally outside Git. Restart/rebuild reuses it.
+
+The runtime UID/GID must match the interactive Codespaces user. The previous
+UID 10001 configuration could lose access to mode-0600 token files if the
+workspace ownership changed to UID 1000 after startup. The dedicated image
+uses UID/GID 1000, with a matching passwd entry. For other non-root user IDs,
+the script builds a matching local image instead. On start it stops the old
+service and migrates ownership inside the three existing data directories
+without following symlinks or widening permissions. Both tokens stay 0600.
+Do not use `chmod 644` to fix token access.
+
+To upgrade an existing Codespace with this fix, save any unsaved changes and
+run `git pull --ff-only` followed by `bash .devcontainer/unidaw.sh start`.
+Do not delete the data directory. This migration preserves existing projects
+and the persistent MCP bearer token.
 
 Back up your music outside Codespaces before deletion or retention expiry.
 To copy a project to the checkout for temporary download, use

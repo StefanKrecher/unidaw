@@ -1,6 +1,10 @@
 # Storage on the persistent workspace, independent of the inner Docker engine.
 services:
   unidaw:
+    build:
+      args:
+        UNIDAW_UID: "${UNIDAW_CODESPACE_UID:?Run .devcontainer/unidaw.sh}"
+        UNIDAW_GID: "${UNIDAW_CODESPACE_GID:?Run .devcontainer/unidaw.sh}"
     volumes:
       - type: bind
         source: "${UNIDAW_CODESPACE_DATA_DIR:?Run .devcontainer/unidaw.sh}/projects"
